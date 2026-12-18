@@ -45,6 +45,7 @@ test('service renders the dashboard with a hashed CSP and a one-time token', asy
     assert.match(csp, /default-src 'none'/);
     assert.match(csp, /script-src 'sha256-/);
     assert.match(csp, /style-src 'sha256-/);
+    assert.match(csp, /connect-src 'self' http:\/\/127\.0\.0\.1:\d+/);
     assert.match(csp, /frame-ancestors/);
     const html = await res.text();
     assert.match(html, /globals?|globalThis\.__TIDY__/);
@@ -89,7 +90,7 @@ test('a busy port held by Tidy is reused, and another program fails clearly', as
     const reuser = await startServer({ port });
     assert.equal(reuser.address().port, port);
 
-    const foreign = createServer((req, res) => {
+    const foreign = createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'text/plain' });
       res.end('not tidy');
     });

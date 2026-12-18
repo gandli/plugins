@@ -68,7 +68,7 @@ export function startServer({ port = 3489 } = {}) {
       "content-type": "text/html; charset=utf-8",
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
-      "content-security-policy": `default-src 'none'; script-src ${hash(script)}; style-src ${hash(css)}; connect-src ${origin}; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors ${FRAME_ANCESTORS}`,
+      "content-security-policy": `default-src 'none'; script-src ${hash(script)}; style-src ${hash(css)}; connect-src 'self' ${origin}; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors ${FRAME_ANCESTORS}`,
     });
   }
 
