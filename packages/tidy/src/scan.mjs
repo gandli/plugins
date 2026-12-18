@@ -129,6 +129,8 @@ async function pluginsSection(cfg) {
       off: item.off === true,
       options: item.options || null,
       size: name ? sizes[name] || 0 : 0,
+      path: dir || "",
+      description: manifest?.description || "",
       magpie: manifest?.magpie || null,
     });
   }

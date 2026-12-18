@@ -80,6 +80,7 @@ export function startServer({ port = 3489 } = {}) {
       res.writeHead(403).end();
       return;
     }
+    res.setHeader("x-tidy-service", "magpie-tidy");
     const requestOrigin = req.headers.origin;
     if (requestOrigin && requestOrigin !== "null" && requestOrigin !== origin) {
       res.writeHead(403).end();
@@ -125,7 +126,42 @@ export function startServer({ port = 3489 } = {}) {
     }
   });
 
-  return new Promise((resolve) => {
-    server.listen(port, "127.0.0.1", () => resolve(server));
-  });
+  return listen(server, port);
+}
+
+// A previous magpie host (or an earlier run of this page) may still be
+// serving Tidy on our port while it shuts down. If it is Tidy answering,
+// magpie can keep using it instead of failing to load this page. Another
+// program on the port is a clear error, not an uncaught crash.
+async function tidyAnswers(port) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return false;
+    if (res.headers.get("x-tidy-service") === "magpie-tidy") return true;
+    const html = await res.text();
+    return html.includes("globalThis.__TIDY__");
+  } catch {
+    return false;
+  }
+}
+
+async function listen(server, port) {
+  try {
+    await new Promise((resolve, reject) => {
+      const onError = (error) => {
+        server.removeListener("error", onError);
+        reject(error);
+      };
+      server.once("error", onError);
+      server.listen(port, "127.0.0.1", () => {
+        server.removeListener("error", onError);
+        resolve();
+      });
+    });
+    return server;
+  } catch (error) {
+    if (error.code !== "EADDRINUSE" || port === 0) throw error;
+    if (await tidyAnswers(port)) return { address: () => ({ port }) };
+    throw new Error(`Port ${port} is already in use by another program; change Tidy's port option in magpie (currently ${port}).`);
+  }
 }

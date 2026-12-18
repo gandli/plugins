@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { get } from 'node:http';
+import { createServer, get } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -77,5 +77,29 @@ test('service renders the dashboard with a hashed CSP and a one-time token', asy
     await new Promise((r) => server.close(r));
     if (old === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = old;
     rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a busy port held by Tidy is reused, and another program fails clearly', async () => {
+  const owner = await startServer({ port: 0 });
+  const port = owner.address().port;
+  try {
+    // A second Tidy (an older host still shutting down) gets the same port
+    // instead of crashing with an uncaught EADDRINUSE.
+    const reuser = await startServer({ port });
+    assert.equal(reuser.address().port, port);
+
+    const foreign = createServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end('not tidy');
+    });
+    await new Promise((resolve) => foreign.listen(0, '127.0.0.1', resolve));
+    try {
+      await assert.rejects(() => startServer({ port: foreign.address().port }), /already in use by another program/);
+    } finally {
+      await new Promise((resolve) => foreign.close(resolve));
+    }
+  } finally {
+    await new Promise((resolve) => owner.close(resolve));
   }
 });

@@ -35,6 +35,52 @@ const T = {
   cleanupNone: en ? "Nothing to clean up." : "没有可清理的东西。",
   inventory: en ? "Inventory" : "清单",
   inventoryMeta: (n) => (en ? `${n} thing(s) counted` : `共 ${n} 件在册`),
+  invDescPlugins: en
+    ? "Plugins installed in magpie: they add tools, pages or model entries. Click one to see what it is and where it came from."
+    : "装在 magpie 里的插件：用来扩展工具、页面或模型入口。点一条看它是什么、从哪来。",
+  invDescProviders: en
+    ? "Providers are where magpie gets models from. Each row is one configured source and how many keys it holds."
+    : "供应商是 magpie 取模型的地方；每一行是一份来源配置，以及它带着几把密钥。",
+  invDescMcp: en
+    ? "MCP servers registered for agents. They come with a plugin or were added by hand."
+    : "注册给 agent 使用的 MCP 服务器；有的是插件带来的，有的是手动加的。",
+  invDescSkills: en
+    ? "A skill is an instruction pack for agents. magpie keeps its own copy and links it into each agent's skill folder."
+    : "技能是给 agent 的操作说明包。magpie 自己存一份，再链接到各个 agent 的技能目录里。",
+  invDescDisk: en
+    ? "Records and backups magpie has left on this disk. Click a row to see where they live."
+    : "magpie 留在本机磁盘上的运行记录和备份。点开一条可以看到它们放在哪里。",
+  notInstalled: en ? "not installed" : "没装上",
+  off: en ? "off" : "已停用",
+  wanted: en ? "wanted" : "想要",
+  fromPlugin: en ? "from plugin" : "插件自带",
+  models: en ? "models" : "个模型",
+  localOnly: en ? "local only" : "仅本机",
+  yes: en ? "yes" : "是",
+  cleanupGroup: (name) => en
+    ? `What ${name} left behind: old caches, versions and sessions. Tick any row to move it to the trash.`
+    : `${name} 留下的旧缓存、旧版本和旧会话；勾选一条或几条，再移到回收站。`,
+  dName: en ? "Name" : "名称",
+  dPackage: en ? "Package" : "包名",
+  dSpec: en ? "Spec" : "配置写法",
+  dWhere: en ? "Location" : "位置",
+  dWhat: en ? "What it is" : "这是什么",
+  dId: en ? "ID" : "标识",
+  dChat: en ? "Endpoint" : "接口地址",
+  dKeys: en ? "Keys" : "密钥数量",
+  dModels: en ? "Models" : "模型数量",
+  dFallback: en ? "Fallback" : "兜底顺序",
+  dFrom: en ? "Source" : "来源",
+  dTransport: en ? "Transport" : "连接方式",
+  dUrl: en ? "URL" : "地址",
+  dCommand: en ? "Command" : "启动命令",
+  dAgents: en ? "Agents" : "给哪些 agent",
+  dLocal: en ? "Local only" : "仅本机",
+  dSeen: en ? "Seen by agents" : "被 agent 用过",
+  dHowMany: en ? "Count" : "数量",
+  dSize: en ? "Size" : "大小",
+  dFiles: en ? "Files" : "文件",
+  dVersion: en ? "Version" : "版本",
   kinds: { cache: en ? "cache" : "缓存", session: en ? "session" : "会话", version: en ? "old version" : "旧版本", worktree: "worktree", tool: en ? "unused tool" : "闲置工具" },
   all: en ? "All" : "全选",
   none: en ? "None" : "全不选",
@@ -46,6 +92,7 @@ const T = {
       : `把 ${n} 项（${size}）挪进 ~/.config/magpie/.tidy/trash/？不会删除，想恢复可以搬回来。`,
   nothingPicked: en ? "Tick something first." : "先勾选要清的。",
   more: (n) => (en ? `show ${n} more` : `还有 ${n} 条`),
+  moreRows: (n) => (en ? `Show ${n} more` : `展开其余 ${n} 条`),
   less: en ? "show less" : "收起",
   plugins: en ? "Plugins" : "插件",
   providers: en ? "Providers" : "供应商",
@@ -90,6 +137,10 @@ const applied = new Set();
 const dismissed = new Set();
 const open = new Set();
 const picked = new Set();
+const expandedLists = new Set();
+const expandedGroups = new Set();
+const ROW_LIMIT = 6;
+const GROUP_LIMIT = 6;
 
 function toast(text) {
   const box = $("toast");
@@ -112,6 +163,11 @@ function labels() {
   $("inv-mcp").textContent = T.mcp;
   $("inv-skills").textContent = T.skills;
   $("inv-disk").textContent = T.disk;
+  $("desc-plugins").textContent = T.invDescPlugins;
+  $("desc-providers").textContent = T.invDescProviders;
+  $("desc-mcp").textContent = T.invDescMcp;
+  $("desc-skills").textContent = T.invDescSkills;
+  $("desc-disk").textContent = T.invDescDisk;
   $("pick-go").textContent = T.move;
   document.title = T.tidy;
 }
@@ -159,7 +215,7 @@ function renderCategories() {
       title: T.catProblems,
       sub: problems.length ? problems.slice(0, 3).map((f) => pick(f.title)).join(en ? ", " : "、") : T.catProblemsSub(0),
       count: problems.filter((f) => !applied.has(f.id) && !dismissed.has(f.id)).length,
-      go: "findings",
+      go: "problems",
     },
     {
       glyph: icon(["M4 6h12l-1 10H5L4 6Z", "M3 6h14M8 6V4h4v2"]),
@@ -173,7 +229,7 @@ function renderCategories() {
       title: T.catSuggestions,
       sub: T.catSuggestionsSub(suggestions.length),
       count: suggestions.filter((f) => !dismissed.has(f.id)).length,
-      go: "findings",
+      go: "suggestions",
     },
   ];
   host.replaceChildren(
@@ -186,7 +242,7 @@ function renderCategories() {
       text.append(el("span", "gtitle", r.title), el("span", "gsub", r.sub));
       const count = el("span", `gcount${r.count ? "" : " zero"}`, r.count ? String(r.count) : "—");
       btn.append(glyph, text, count, el("span", "chev", "›"));
-      btn.addEventListener("click", () => show(r.go));
+      btn.addEventListener("click", () => goCategory(r.go));
       return btn;
     }),
   );
@@ -219,6 +275,8 @@ function evidence(f) {
 
 function findingRow(f) {
   const item = el("article", `finding ${severity(f) ? "problem" : "suggest"}`);
+  item.dataset.id = f.id;
+  item.dataset.kind = severity(f) ? "problems" : "suggestions";
   if (applied.has(f.id)) item.classList.add("done");
   if (open.has(f.id)) item.classList.add("open");
 
@@ -226,7 +284,7 @@ function findingRow(f) {
   row.type = "button";
   const main = el("span", "finding-main");
   const sub = f.items?.length ? `${T.items(f.items.length)} · ${f.items[0].label || ""}${f.items[0].extra ? ` ${f.items[0].extra}` : ""}` : "";
-  main.append(el("span", "finding-title", pick(f.title)), el("span", "finding where", sub));
+  main.append(el("span", "finding-title", pick(f.title)), el("span", "where", sub));
   row.append(el("span", "chev", "›"), el("span", "dot"), main);
   if (applied.has(f.id)) row.append(el("span", "finding-state", `✓ ${T.applied}`));
   row.addEventListener("click", () => {
@@ -361,7 +419,9 @@ function renderCleanup() {
     const block = el("section", "tool-group");
     const head = el("div", "group-head");
     const bytes = list.reduce((n, i) => n + i.size, 0);
-    head.append(el("h2", null, tool), el("span", "count", `${list.length} · ${mb(bytes)}`));
+    const info = (report?.inventory?.tools || []).find((t) => t.id === tool);
+    const title = info ? pick(info.label) : tool;
+    head.append(el("h2", null, title), el("span", "count", `${list.length} · ${mb(bytes)}`));
     const all = el("button", "btn", list.every((i) => picked.has(i.path)) ? T.none : T.all);
     all.type = "button";
     all.addEventListener("click", () => {
@@ -374,25 +434,75 @@ function renderCleanup() {
     });
     head.append(all);
     const box = el("div", "picks");
-    for (const item of list.slice().sort((a, b) => b.size - a.size)) box.append(cleanupRow(item));
-    block.append(head, box);
+    const sorted = list.slice().sort((a, b) => b.size - a.size);
+    const groupFolded = sorted.length > GROUP_LIMIT && !expandedGroups.has(tool);
+    for (const item of groupFolded ? sorted.slice(0, GROUP_LIMIT) : sorted) box.append(cleanupRow(item));
+    if (sorted.length > GROUP_LIMIT) {
+      const more = el("button", "btn more-btn", groupFolded ? T.moreRows(sorted.length - GROUP_LIMIT) : T.less);
+      more.type = "button";
+      more.addEventListener("click", () => {
+        if (groupFolded) expandedGroups.add(tool);
+        else expandedGroups.delete(tool);
+        renderCleanup();
+      });
+      const wrap = el("div", "more-wrap");
+      wrap.append(more);
+      box.append(wrap);
+    }
+    block.append(head, el("p", "block-desc", T.cleanupGroup(title)), box);
     host.append(block);
   }
   pickBar();
 }
 
 function rows(target, entries) {
-  target.replaceChildren(
-    ...entries.map(([key, ...rest]) => {
-      const li = el("li");
-      li.append(el("span", "k", key));
-      for (const [i, value] of rest.entries()) {
-        if (i === rest.length - 1 && rest.length > 1) li.append(el("span", "tag", value));
-        else if (i === 0) li.append(el("span", "v", value));
+  const folded = entries.length > ROW_LIMIT && !expandedLists.has(target.id);
+  const shown = folded ? entries.slice(0, ROW_LIMIT) : entries;
+  const nodes = shown.map((entry) => {
+      const li = el("li", "row");
+      const head = el("button", "row-head");
+      head.type = "button";
+      head.setAttribute("aria-expanded", "false");
+      const main = el("span", "row-main");
+      main.append(el("span", "k", entry.title));
+      if (entry.desc) main.append(el("span", "sub", entry.desc));
+      const side = el("span", "row-side");
+      if (entry.meta) side.append(el("span", "v", entry.meta));
+      for (const tag of (entry.tags || []).filter(Boolean)) side.append(el("span", "tag", tag));
+      side.append(el("span", "chev"));
+      head.append(main, side);
+      li.append(head);
+      const details = (entry.details || []).filter(([, value]) => value != null && value !== "");
+      if (details.length) {
+        const body = el("div", "row-body");
+        body.hidden = true;
+        for (const [key, value] of details) {
+          const line = el("div", "kv");
+          line.append(el("span", "k", key), el("span", "v", value));
+          body.append(line);
+        }
+        head.addEventListener("click", () => {
+          const on = li.classList.toggle("open");
+          head.setAttribute("aria-expanded", String(on));
+          body.hidden = !on;
+        });
+        li.append(body);
       }
       return li;
-    }),
-  );
+  });
+  if (entries.length > ROW_LIMIT) {
+    const row = el("li", "more-row");
+    const button = el("button", "rows-more", folded ? T.moreRows(entries.length - ROW_LIMIT) : T.less);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      if (folded) expandedLists.add(target.id);
+      else expandedLists.delete(target.id);
+      rows(target, entries);
+    });
+    row.append(button);
+    nodes.push(row);
+  }
+  target.replaceChildren(...nodes);
 }
 
 function renderInventory() {
@@ -400,31 +510,164 @@ function renderInventory() {
   renderHero();
   $("inv-meta").textContent = T.inventoryMeta(inv.plugins.total + inv.providers.length + inv.mcp.length + inv.skills.library);
 
-  const plugins = inv.plugins.rows
+  const pluginRows = inv.plugins.rows
     .slice()
     .sort((a, b) => Number(b.size) - Number(a.size))
-    .map((r) => [r.name, `${r.version || "—"}${r.off ? " · off" : ""}`, r.size ? `${Math.round(r.size / 1e6)} MB` : ""]);
+    .map((r) => {
+      const meta = r.magpie || {};
+      const title = typeof meta.name === "string" && meta.name ? meta.name : r.name;
+      const summary = pick(meta.summary) || r.description || "";
+      const state = !r.installed ? T.notInstalled : r.off ? T.off : "";
+      const version = r.version
+        ? `${r.version}${r.want && r.want !== r.version && /^[\d^~]/.test(r.want) ? ` · ${T.wanted} ${r.want}` : ""}`
+        : "—";
+      return {
+        title,
+        desc: summary || (en ? `Plugin package ${r.name}` : `插件包 ${r.name}`),
+        meta: version,
+        tags: [state, r.size ? mb(r.size) : ""],
+        details: [
+          [T.dName, title],
+          [T.dPackage, r.name],
+          [T.dSpec, r.spec],
+          [T.dWhere, r.path || ""],
+          [T.dWhat, summary || (en ? "No description in its package.json." : "它的 package.json 里没写介绍。")],
+        ],
+      };
+    });
   $("count-plugins").textContent = `${inv.plugins.total}`;
-  rows($("rows-plugins"), plugins);
+  rows($("rows-plugins"), pluginRows);
 
-  const providers = inv.providers
+  const providerRows = inv.providers
     .slice()
     .sort((a, b) => a.id.localeCompare(b.id))
-    .map((p) => [p.id, `${p.keys} key${p.keys === 1 ? "" : "s"}${p.off ? " · off" : ""}`, p.models ? `${p.models} models` : ""]);
+    .map((p) => {
+      const title = p.name && p.name !== p.id ? p.name : p.id;
+      const desc = p.chat
+        ? en
+          ? `Model source at ${p.chat}`
+          : `模型来源，地址 ${p.chat}`
+        : en
+          ? "Model source configured in magpie"
+          : "写进 magpie 的模型来源配置";
+      return {
+        title,
+        desc,
+        meta: `${p.keys} key${p.keys === 1 ? "" : "s"}${p.off ? ` · ${T.off}` : ""}`,
+        tags: [p.plugin ? T.fromPlugin : "", p.models ? `${p.models} ${T.models}` : ""],
+        details: [
+          [T.dId, p.id],
+          [T.dName, p.name || ""],
+          [T.dChat, p.chat || ""],
+          [T.dKeys, `${p.keys}`],
+          [T.dModels, p.models ? `${p.models}` : ""],
+          [T.dFallback, (p.fallback || []).join(", ")],
+          [T.dFrom, p.plugin ? T.fromPlugin : ""],
+        ],
+      };
+    });
   $("count-providers").textContent = `${inv.providers.length}`;
-  rows($("rows-providers"), providers);
+  rows($("rows-providers"), providerRows);
 
-  const mcp = inv.mcp.map((m) => [m.name, m.transport, m.plugin ? m.plugin.split("/").pop() : m.agents.join(", ")]);
+  const mcpRows = inv.mcp.map((m) => {
+    const desc = m.plugin
+      ? en
+        ? `Supplied by plugin ${m.plugin}`
+        : `由插件 ${m.plugin} 带来`
+      : m.agents.length
+        ? en
+          ? `Available to ${m.agents.join(", ")}`
+          : `开放给 ${m.agents.join("、")} 使用`
+        : en
+          ? "Standalone MCP server"
+          : "单独登记的 MCP 服务器";
+    return {
+      title: m.name,
+      desc,
+      meta: m.transport,
+      tags: [m.local ? T.localOnly : "", m.plugin ? T.fromPlugin : ""],
+      details: [
+        [T.dId, m.name],
+        [T.dTransport, m.transport],
+        [T.dUrl, m.url],
+        [T.dCommand, m.command],
+        [T.dAgents, m.agents.join(", ")],
+        [T.dFrom, m.plugin || ""],
+        [T.dLocal, m.local ? T.yes : ""],
+      ],
+    };
+  });
   $("count-mcp").textContent = `${inv.mcp.length}`;
-  rows($("rows-mcp"), mcp);
+  rows($("rows-mcp"), mcpRows);
 
-  const skills = inv.skills.dirs.map((d) => [d.agent, `${d.count} ${en ? "dirs" : "个目录"}`, d.dir]);
+  const skillRows = [
+    {
+      title: en ? "magpie library" : "magpie 技能库",
+      desc: en
+        ? "Skills magpie keeps itself and links into each agent's skill folder."
+        : "magpie 自己保存的一份技能，会链接到各个 agent 的技能目录。",
+      meta: `${inv.skills.library} ${en ? "skills" : "个技能"}`,
+      details: [
+        [
+          T.dWhat,
+          en
+            ? "A skill is a folder with a SKILL.md of instructions an agent can load. magpie keeps the source copy here."
+            : "技能是一份带 SKILL.md 的操作说明，agent 需要时可以加载。magpie 在这里保存原件。",
+        ],
+        [T.dSeen, `${inv.skills.seen}`],
+      ],
+    },
+    ...inv.skills.dirs.map((d) => ({
+      title: d.agent,
+      desc: en ? `Skill folder that ${d.agent} reads.` : `${d.agent} 读取的技能目录。`,
+      meta: `${d.count} ${en ? "dirs" : "个目录"}`,
+      details: [
+        [T.dId, d.agent],
+        [T.dWhere, d.dir],
+        [T.dHowMany, `${d.count}`],
+      ],
+    })),
+  ];
+  rows($("rows-skills"), skillRows);
   $("count-skills").textContent = `${inv.skills.library}`;
-  rows($("rows-skills"), [["magpie library", `${inv.skills.library}`, ""], ...skills].filter((r) => r[0]));
 
+  const cfg = report.config || "";
+  const backups = inv.disk.backups || [];
   rows($("rows-disk"), [
-    [T.gatewayLogs, `${inv.disk.conversationsMB} MB`, `${inv.disk.conversationFiles} ${en ? "files" : "个文件"}`],
-    [T.backups, `${inv.disk.backups.length} ${en ? "files" : "份"}`],
+    {
+      title: T.gatewayLogs,
+      desc: en
+        ? "Request and reply bodies the local gateway has logged; they pile up here over time."
+        : "本机网关记下的请求和回复正文，用久了会在这里越堆越大。",
+      meta: `${inv.disk.conversationsMB} MB`,
+      tags: [`${inv.disk.conversationFiles} ${en ? "files" : "个文件"}`],
+      details: [
+        [
+          T.dWhat,
+          en
+            ? "The gateway keeps conversations on this machine; the gateway-log findings and cleanup move these files to the trash."
+            : "网关把对话记录留在这台机器上；体检和清理里处理的网关日志就是这些文件。",
+        ],
+        [T.dWhere, cfg ? `${cfg}/gateway-conversations` : ""],
+        [T.dSize, `${inv.disk.conversationsMB} MB`],
+        [T.dHowMany, `${inv.disk.conversationFiles}`],
+      ],
+    },
+    {
+      title: T.backups,
+      desc: en ? "Old copies of magpie config files (*.bak) kept before changes." : "改配置前留下的旧副本（*.bak 文件）。",
+      meta: `${backups.length} ${en ? "files" : "份"}`,
+      details: [
+        [
+          T.dWhat,
+          en
+            ? "They can contain old provider keys and settings; cleanup keeps only the newest three."
+            : "它们可能带着旧的供应商密钥和设置；清理时只会保留最新三份。",
+        ],
+        [T.dWhere, cfg],
+        [T.dFiles, backups.join("\n")],
+      ],
+    },
   ]);
 }
 
@@ -442,6 +685,29 @@ function show(tab) {
   $("findings").hidden = tab !== "findings";
   $("cleanup").hidden = tab !== "cleanup";
   $("inventory").hidden = tab !== "inventory";
+}
+
+// The three big rows on the checkup page go somewhere: cleaning opens the
+// cleanup tab, while problems and suggestions open the first matching
+// finding and scroll to it, so all three visibly respond to a click.
+function goCategory(kind) {
+  if (kind === "cleanup") return show("cleanup");
+  show("findings");
+  const cards = () => [...$("cards").children].filter((c) => c.classList.contains("finding"));
+  const target = cards().find((c) => c.dataset.kind === kind && !c.classList.contains("done") && !dismissed.has(c.dataset.id));
+  if (!target) {
+    toast(pick(kind === "problems"
+      ? { zh: "没有需要处理的问题了。", en: "Nothing needs a look." }
+      : { zh: "没有建议了。", en: "No suggestions." }));
+    return;
+  }
+  const id = target.dataset.id;
+  open.add(id);
+  renderFindings();
+  const fresh = [...$("cards").children].find((c) => c.dataset.id === id);
+  fresh?.scrollIntoView({ block: "center", behavior: "smooth" });
+  fresh?.classList.add("flash");
+  setTimeout(() => fresh?.classList.remove("flash"), 1400);
 }
 
 async function load() {

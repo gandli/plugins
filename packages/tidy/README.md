@@ -68,7 +68,7 @@ Every item shows its size, age and why it is safe to remove (or what is lost). I
 
 ```sh
 node index.mjs 3489    # standalone page service at http://127.0.0.1:3489/
-node --test            # 20 tests: scan, fixes, cleanup items, page service
+node --test            # 21 tests: scan, fixes, cleanup items, page service
 ```
 
 The package has no runtime dependencies. The page is plain HTML/CSS/JS in `page/`; the host part (`index.mjs`) exports `{ id, server }`, where `server(input, options)` starts the local service, and `src/` holds `scan.mjs`, `tools.mjs`, `fixes.mjs` and `server.mjs`.
